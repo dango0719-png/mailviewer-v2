@@ -6,11 +6,11 @@
   "scripts": {
     "start": "node server.js"
   },
-  "dependencies": {
+"dependencies": {
     "express": "^4.19.2",
     "imapflow": "^1.0.15",
     "mailparser": "^3.7.1",
-    "node-pop3": "^1.0.4"
+    "node-pop3": "*"
   },
   "engines": {
     "node": ">=20.0.0"
