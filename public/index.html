@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Mail Viewer</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #f3f4f6; padding: 20px; margin: 0; color: #1f2937; }
+        .container { max-width: 900px; margin: 30px auto; }
+        .card { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin-bottom: 25px; }
+        h2 { margin-top: 0; color: #111827; font-size: 24px; margin-bottom: 20px; }
+        label { display: block; font-weight: 600; margin-bottom: 5px; color: #4b5563; font-size: 14px; }
+        input { width: 100%; padding: 11px; margin-bottom: 15px; border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; font-size: 15px; }
+        input:focus { border-color: #6366f1; outline: none; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+        button { background: #4f46e5; color: white; border: none; padding: 12px 20px; border-radius: 6px; cursor: pointer; width: 100%; font-size: 16px; font-weight: 600; transition: background 0.2s; }
+        button:hover { background: #4338ca; }
+        .email-item { background: white; border: 1px solid #e5e7eb; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .email-subject { font-size: 19px; font-weight: 700; margin: 0 0 8px 0; color: #111827; }
+        .email-meta { font-size: 14px; color: #4b5563; margin-bottom: 15px; border-bottom: 1px solid #f3f4f6; padding-bottom: 10px; line-height: 1.6; }
+        .iframe-container { width: 100%; margin-top: 10px; }
+        iframe { width: 100%; height: 500px; border: 1px solid #e5e7eb; border-radius: 6px; background: #ffffff; }
+        #loading { display: none; text-align: center; color: #4f46e5; font-weight: 700; margin: 20px 0; font-size: 16px; }
+        .error-box { background: #fef2f2; border: 1px solid #fee2e2; color: #991b1b; padding: 15px; border-radius: 6px; margin-top: 15px; font-weight: 500; }
+        .search-box { background: #e0e7ff; padding: 15px; border-radius: 6px; border: 1px solid #c7d2fe; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="card">
+            <h2>Quick Login Webmail</h2>
+            <form id="mailForm">
+                <label for="host">IMAP (Host)</label>
+                <input type="text" id="host" required value="imap.gmail.com">
+
+                <label for="port">Port</label>
+                <input type="number" id="port" required value="993">
+
+                <label for="email">Email</label>
+                <input type="email" id="email" required>
+
+                <label for="password">Password</label>
+                <input type="password" id="password" required>
+
+                <div class="search-box">
+                    <label for="searchKeyword">🔍 Search Mail (Option)</label>
+                    <input type="text" id="searchKeyword" placeholder="Enter keywords, sender's name, or email subject..." style="margin-bottom: 0;">
+                </div>
+
+                <button type="submit">Login Mail</button>
+            </form>
+        </div>
+
+        <div id="loading">⏳ Processing... Please wait! (The search process may take a few seconds))</div>
+        
+        <div id="result"></div>
+    </div>
+
+    <script>
+        document.getElementById('mailForm').addEventListener('submit', async (e) => {
+            e.preventDefault(); 
+            
+            const resultDiv = document.getElementById('result');
+            const loadingDiv = document.getElementById('loading');
+            
+            resultDiv.innerHTML = '';
+            loadingDiv.style.display = 'block';
+
+            // Lấy thêm trường searchKeyword
+            const payload = {
+                host: document.getElementById('host').value,
+                port: document.getElementById('port').value,
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value,
+                searchKeyword: document.getElementById('searchKeyword').value
+            };
+
+            try {
+                const response = await fetch('/api/read-mail', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const resData = await response.json();
+                loadingDiv.style.display = 'none';
+
+                if (resData.success) {
+                    if (resData.data.length === 0) {
+                        const emptyMsg = payload.searchKeyword 
+                            ? `No emails found containing the keyword. "<strong>${payload.searchKeyword}</strong>"`
+                            : 'The mailbox is currently empty.!';
+                        resultDiv.innerHTML = `<div class="card" style="text-align:center; color:#6b7280;">${emptyMsg}</div>`;
+                        return;
+                    }
+                    
+                    resData.data.forEach(mail => {
+                        const date = new Date(mail.date).toLocaleString('vi-VN');
+                        const safeHtml = mail.body.replace(/"/g, '&quot;');
+
+                        resultDiv.innerHTML += `
+                            <div class="email-item">
+                                <h3 class="email-subject">${mail.subject}</h3>
+                                <div class="email-meta">
+                                    <strong>Người gửi:</strong> ${mail.from.replace(/</g, "&lt;").replace(/>/g, "&gt;")} <br>
+                                    <strong>Thời gian nhận:</strong> ${date}
+                                </div>
+                                <div class="iframe-container">
+                                    <iframe srcdoc="${safeHtml}"></iframe>
+                                </div>
+                            </div>
+                        `;
+                    });
+                } else {
+                    resultDiv.innerHTML = `<div class="error-box"><strong>Error:</strong> ${resData.message}</div>`;
+                }
+            } catch (error) {
+                loadingDiv.style.display = 'none';
+                resultDiv.innerHTML = `<div class="error-box"><strong>Connection error:</strong> Unable to connect to the backend server..</div>`;
+            }
+        });
+    </script>
+</body>
+</html>
