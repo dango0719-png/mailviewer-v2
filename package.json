@@ -1,17 +1,18 @@
 {
   "name": "mailviewer",
   "version": "1.0.0",
+  "description": "Ung dung Webmail ho tro IMAP va POP3",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.x.x",
-    "imapflow": "^1.x.x",
-    "mailparser": "^3.x.x",
-    "node-pop3": "^1.x.x"
+    "express": "^4.19.2",
+    "imapflow": "^1.0.15",
+    "mailparser": "^3.7.1",
+    "node-pop3": "^1.0.4"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
-}
-"scripts": {
-  "start": "node server.js"
 }
