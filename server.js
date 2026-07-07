@@ -1,6 +1,6 @@
 const express = require('express');
 const { ImapFlow } = require('imapflow');
-const Pop3Command = require('node-pop3'); // Thêm thư viện POP3
+const Pop3Command = require('node-pop3');
 const { simpleParser } = require('mailparser');
 const path = require('path');
 
@@ -37,12 +37,12 @@ app.post('/api/read-mail', async (req, res) => {
                 password: password,
                 host: host.trim(),
                 port: portNum,
-                tls: portNum === 995 // Bật SSL/TLS nếu là cổng 995
+                tls: portNum === 995,
+                tlsOptions: { rejectUnauthorized: false } // Bỏ qua lỗi chứng chỉ bảo mật SSL
             });
 
-            // Kết nối và đăng nhập
-            await pop3.login();
-            
+            // Không gọi pop3.login() vì thư viện tự động đăng nhập ngầm khi khởi tạo
+
             // Lấy thông tin hộp thư (STAT trả về tổng số thư)
             const stat = await pop3.STAT();
             const totalMessages = parseInt(stat.count);
@@ -52,14 +52,14 @@ app.post('/api/read-mail', async (req, res) => {
                 return res.json({ success: true, data: [] });
             }
 
-            // Lấy 5 thư mới nhất (POP3 đánh số thứ tự từ 1 đến N, N là thư mới nhất)
+            // Lấy tối đa 5 thư mới nhất (POP3 đánh số từ 1 đến N, N là thư mới nhất)
             const startMsg = Math.max(1, totalMessages - 4);
 
             for (let i = totalMessages; i >= startMsg; i--) {
                 // Tải nội dung thư thô bằng lệnh RETR
                 const msgSource = await pop3.RETR(i);
                 
-                // Dịch nội dung thư
+                // Dịch nội dung thư bằng mailparser
                 const parsed = await simpleParser(msgSource);
                 
                 emails.push({
@@ -71,11 +71,11 @@ app.post('/api/read-mail', async (req, res) => {
             }
 
             await pop3.QUIT();
-            return res.json({ success: true, data: emails }); // Đã lặp ngược từ N xuống nên không cần reverse() nữa
+            return res.json({ success: true, data: emails });
         } 
         
         // ==========================================
-        // RẼ NHÁNH 2: XỬ LÝ GIAO THỨC IMAP (Các Port còn lại)
+        // RẼ NHÁNH 2: XỬ LÝ GIAO THỨC IMAP (Các Port còn lại như 993, 143)
         // ==========================================
         else {
             const client = new ImapFlow({
@@ -83,6 +83,7 @@ app.post('/api/read-mail', async (req, res) => {
                 port: portNum,
                 secure: portNum === 993,
                 auth: { user: email.trim(), pass: password },
+                tls: { rejectUnauthorized: false }, // Bỏ qua lỗi chứng chỉ bảo mật SSL
                 logger: false 
             });
 
@@ -91,6 +92,7 @@ app.post('/api/read-mail', async (req, res) => {
             
             let fetchSequence;
 
+            // Kiểm tra điều kiện tìm kiếm mail
             if (searchKeyword && searchKeyword.trim() !== "") {
                 const searchResults = await client.search({ text: searchKeyword.trim() });
                 if (!searchResults || searchResults.length === 0) {
@@ -98,6 +100,7 @@ app.post('/api/read-mail', async (req, res) => {
                     await client.logout();
                     return res.json({ success: true, data: [] });
                 }
+                // Lấy tối đa 10 kết quả tìm kiếm mới nhất
                 fetchSequence = searchResults.slice(-10);
             } else {
                 const totalMessages = client.mailbox.exists; 
@@ -106,6 +109,7 @@ app.post('/api/read-mail', async (req, res) => {
                     await client.logout();
                     return res.json({ success: true, data: [] });
                 }
+                // Nếu không tìm kiếm, mặc định lấy 5 thư mới nhất
                 const startMsg = Math.max(1, totalMessages - 4); 
                 fetchSequence = `${startMsg}:*`;
             }
@@ -132,6 +136,7 @@ app.post('/api/read-mail', async (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
-    console.log(`Ứng dụng Webmail đang chạy tại: http://localhost:${PORT}`);
+// Chạy ứng dụng trên cổng động và cho phép mọi nguồn kết nối (0.0.0.0)
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Ứng dụng Webmail đang chạy thành công tại cổng: ${PORT}`);
 });
